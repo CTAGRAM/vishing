@@ -34,19 +34,21 @@ class VishdefenderAudioModule : Module() {
 
             // Wire WhisperEngine transcript output to JS events
             WhisperEngine.onTranscript = { text, speaker, ts ->
-                val eventName = when (speaker) {
+                val eventName: String? = when (speaker) {
                     "LOCAL" -> "onMicTranscript"
                     "REMOTE" -> "onRemoteTranscript"
-                    else -> return@onTranscript
+                    else -> null
                 }
-                try {
-                    sendEvent(eventName, mapOf(
-                        "text" to text,
-                        "speaker" to speaker,
-                        "ts" to ts
-                    ))
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to send event $eventName", e)
+                if (eventName != null) {
+                    try {
+                        sendEvent(eventName, mapOf(
+                            "text" to text,
+                            "speaker" to speaker,
+                            "ts" to ts
+                        ))
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to send event $eventName", e)
+                    }
                 }
             }
 
