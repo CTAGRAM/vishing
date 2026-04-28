@@ -1,0 +1,30 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.vishdefenderaudio'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.vishdefenderaudio"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    minSdkVersion 24
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Twilio Voice SDK — for AudioDevice interface
+  implementation 'com.twilio:voice-android:6.6.1'
+
+  // Sherpa-ONNX — on-device ASR (Whisper)
+  // implementation 'com.github.k2-fsa:sherpa-onnx-android:1.10.30'
+
+  // Kotlin Coroutines
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+}

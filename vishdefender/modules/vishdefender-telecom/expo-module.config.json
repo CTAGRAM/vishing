@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["VishdefenderTelecomModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.vishdefendertelecom.VishdefenderTelecomModule"]
+  }
+}
