@@ -1,18 +1,38 @@
-import { Voice, CallInvite, Call } from '@twilio/voice-react-native-sdk';
 import { supabase } from '../../lib/supabase';
 import { initAudioDevice, destroyAudioDevice } from '../../modules/vishdefender-audio';
 
+// Lazy-load Twilio Voice SDK — crashes if native module isn't linked
+let Voice: any = null;
+let TwilioLoaded = false;
+
+try {
+  const twilioModule = require('@twilio/voice-react-native-sdk');
+  Voice = twilioModule.Voice;
+  TwilioLoaded = true;
+} catch (e) {
+  console.warn('[TwilioService] @twilio/voice-react-native-sdk not available:', e);
+}
+
+// Re-export types for consumers (safe even if module not loaded)
+export type CallInvite = any;
+export type Call = any;
+
 class TwilioService {
-  private voice: Voice | null = null;
-  public currentCall: Call | null = null;
-  public currentCallInvite: CallInvite | null = null;
+  private voice: any = null;
+  public currentCall: any = null;
+  public currentCallInvite: any = null;
 
   // Event callbacks — wired by the UI layer
-  public onCallInvite?: (callInvite: CallInvite) => void;
-  public onCallConnect?: (call: Call) => void;
-  public onCallDisconnect?: (call: Call) => void;
+  public onCallInvite?: (callInvite: any) => void;
+  public onCallConnect?: (call: any) => void;
+  public onCallDisconnect?: (call: any) => void;
 
   async init(identity: string = 'vishdefender_user') {
+    if (!TwilioLoaded) {
+      console.warn('[TwilioService] Twilio SDK not available — running in simulation mode');
+      return;
+    }
+
     try {
       // ─── STEP 1: Register custom AudioDevice FIRST ──────────────
       // This MUST happen before the Voice SDK creates any audio sessions.
@@ -47,12 +67,12 @@ class TwilioService {
   private setupListeners() {
     if (!this.voice) return;
 
-    this.voice.on('callInvite', (callInvite: CallInvite) => {
+    this.voice.on('callInvite', (callInvite: any) => {
       console.log('[TwilioService] Incoming call invite from:', callInvite.from);
       this.currentCallInvite = callInvite;
 
       // Bind CallInvite lifecycle listeners
-      callInvite.on('accepted', (call: Call) => {
+      callInvite.on('accepted', (call: any) => {
         console.log('[TwilioService] Call accepted:', call.sid);
         this.currentCallInvite = null;
         this.currentCall = call;
@@ -75,7 +95,7 @@ class TwilioService {
     });
   }
 
-  private bindCallListeners(call: Call) {
+  private bindCallListeners(call: any) {
     call.on('disconnected', (error?: Error) => {
       console.log('[TwilioService] Call disconnected:', error?.message);
       this.currentCall = null;

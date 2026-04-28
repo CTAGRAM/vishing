@@ -9,6 +9,7 @@ import { CallControls } from '../components/CallControls';
 import { useSessionStore } from '../stores/session.store';
 import { useRiskStore } from '../stores/risk.store';
 import { twilioService } from '../services/telecom/TwilioService';
+import type { CallInvite, Call } from '../services/telecom/TwilioService';
 import { detectionPipeline, TranscriptChunk } from '../engine/pipeline.orchestrator';
 import {
   addMicTranscriptListener,
@@ -17,7 +18,6 @@ import {
 } from '../modules/vishdefender-audio';
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 import { GlassCard } from '../components/ui/GlassCard';
-import { CallInvite, Call } from '@twilio/voice-react-native-sdk';
 
 const { width, height } = Dimensions.get('window');
 
