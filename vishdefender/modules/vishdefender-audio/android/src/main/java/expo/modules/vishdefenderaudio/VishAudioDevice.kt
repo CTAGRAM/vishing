@@ -1,7 +1,7 @@
 package expo.modules.vishdefenderaudio
 
 import android.media.AudioAttributes
-import android.media.AudioFormat
+import android.media.AudioFormat as AndroidAudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.Log
 import com.twilio.voice.AudioDevice
 import com.twilio.voice.AudioDeviceContext
+import com.twilio.voice.AudioFormat as TwilioAudioFormat
 import kotlinx.coroutines.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -37,9 +38,9 @@ class VishAudioDevice(
         private const val TAG = "VishAudioDevice"
         const val SAMPLE_RATE = 16000        // 16kHz — Whisper's native rate
         const val BUFFER_MS = 20             // 20ms chunks for low latency
-        const val PCM_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-        const val CHANNEL_IN = AudioFormat.CHANNEL_IN_MONO
-        const val CHANNEL_OUT = AudioFormat.CHANNEL_OUT_MONO
+        const val PCM_FORMAT = AndroidAudioFormat.ENCODING_PCM_16BIT
+        const val CHANNEL_IN = AndroidAudioFormat.CHANNEL_IN_MONO
+        const val CHANNEL_OUT = AndroidAudioFormat.CHANNEL_OUT_MONO
         const val ASR_CHUNK_MS = 250         // Accumulate 250ms before ASR
     }
 
@@ -61,12 +62,11 @@ class VishAudioDevice(
 
     // ─── Capture Path (Microphone → WebRTC + ASR) ───────────────────────
 
-    override fun getCapturerFormat(): AudioFormat? {
-        return AudioFormat.Builder()
-            .setSampleRate(SAMPLE_RATE)
-            .setEncoding(PCM_FORMAT)
-            .setChannelMask(CHANNEL_IN)
-            .build()
+    override fun getCapturerFormat(): TwilioAudioFormat? {
+        return TwilioAudioFormat(
+            TwilioAudioFormat.AUDIO_SAMPLE_RATE_16000,
+            TwilioAudioFormat.AUDIO_SAMPLE_MONO
+        )
     }
 
     override fun onInitCapturer(): Boolean {
@@ -79,7 +79,7 @@ class VishAudioDevice(
                 AudioRecord.Builder()
                     .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                     .setAudioFormat(
-                        AudioFormat.Builder()
+                        AndroidAudioFormat.Builder()
                             .setSampleRate(SAMPLE_RATE)
                             .setEncoding(PCM_FORMAT)
                             .setChannelMask(CHANNEL_IN)
@@ -168,12 +168,11 @@ class VishAudioDevice(
 
     // ─── Render Path (Remote party audio → Speaker + ASR) ───────────────
 
-    override fun getRendererFormat(): AudioFormat? {
-        return AudioFormat.Builder()
-            .setSampleRate(SAMPLE_RATE)
-            .setEncoding(PCM_FORMAT)
-            .setChannelMask(CHANNEL_OUT)
-            .build()
+    override fun getRendererFormat(): TwilioAudioFormat? {
+        return TwilioAudioFormat(
+            TwilioAudioFormat.AUDIO_SAMPLE_RATE_16000,
+            TwilioAudioFormat.AUDIO_SAMPLE_MONO
+        )
     }
 
     override fun onInitRenderer(): Boolean {
@@ -191,7 +190,7 @@ class VishAudioDevice(
                             .build()
                     )
                     .setAudioFormat(
-                        AudioFormat.Builder()
+                        AndroidAudioFormat.Builder()
                             .setSampleRate(SAMPLE_RATE)
                             .setEncoding(PCM_FORMAT)
                             .setChannelMask(CHANNEL_OUT)
