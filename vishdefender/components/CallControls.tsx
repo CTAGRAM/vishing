@@ -1,25 +1,26 @@
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { twilioService } from '../services/telecom/TwilioService';
 
 interface CallControlsProps {
   isHolding: boolean;
   onHoldToggle: () => void;
+  onDisconnect: () => void;
+  onAnswer: () => void;
   callState: number | null;
 }
 
-export const CallControls: React.FC<CallControlsProps> = ({ isHolding, onHoldToggle, callState }) => {
+export const CallControls: React.FC<CallControlsProps> = ({ isHolding, onHoldToggle, onDisconnect, onAnswer, callState }) => {
   const handleHold = () => {
     onHoldToggle();
   };
 
   const handleDisconnect = () => {
-    twilioService.disconnectCall();
+    onDisconnect();
   };
 
   const handleAnswer = () => {
-    twilioService.acceptCall();
+    onAnswer();
   };
 
   return (

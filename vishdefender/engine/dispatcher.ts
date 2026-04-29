@@ -9,8 +9,20 @@ export class EngineDispatcher {
   private readonly INTERVENTION_COOLDOWN_MS = 15000; // 15 seconds
 
   public dispatchScore(score: CompositeRiskScore) {
-    // 1. Update the Risk Store so the UI updates
+    // 1. Update the Risk Store so the live UI gauge updates
     useRiskStore.getState().updateScore(score);
+
+    // 1b. Update the Session Store so the summary and historical tracking updates
+    useSessionStore.setState((state) => {
+      if (!state.activeSession) return state;
+      return {
+        activeSession: {
+          ...state.activeSession,
+          currentRiskScore: score,
+          peakRiskScore: Math.max(state.activeSession.peakRiskScore, score.value)
+        }
+      };
+    });
 
     // 2. Evaluate if we need to trigger an intervention
     if (this.shouldTriggerIntervention(score.level)) {

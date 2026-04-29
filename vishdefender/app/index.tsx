@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, Dimensions, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, Dimensions, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RiskGauge } from '../components/RiskGauge';
 import { TranscriptView } from '../components/TranscriptView';
@@ -9,6 +9,9 @@ import { CallControls } from '../components/CallControls';
 import { useSessionStore } from '../stores/session.store';
 import { useRiskStore } from '../stores/risk.store';
 import { twilioService } from '../services/telecom/TwilioService';
+import { supabase } from '../lib/supabase';
+import { Audio } from 'expo-av';
+import * as FileSystem from 'expo-file-system';
 import type { CallInvite, Call } from '../services/telecom/TwilioService';
 import { detectionPipeline, TranscriptChunk } from '../engine/pipeline.orchestrator';
 import {
@@ -31,6 +34,10 @@ export default function App() {
   const [nativeCallState, setNativeCallState] = useState<number | null>(null);
   const [isHolding, setIsHolding] = useState(false);
   const [incomingNumber, setIncomingNumber] = useState<string | null>(null);
+  const [simulationRole, setSimulationRole] = useState<'victim' | 'attacker' | null>(null);
+  const [inputText, setInputText] = useState('');
+  const [isAiTyping, setIsAiTyping] = useState(false);
+  const soundRef = useRef<Audio.Sound | null>(null);
 
   const radarScale = useSharedValue(0.5);
   const radarOpacity = useSharedValue(1);
@@ -111,32 +118,97 @@ export default function App() {
     twilioService.holdCall(nextHoldState);
   };
 
-  const handleSimulateCall = () => {
-    console.log('[App] Starting Simulated Call');
+  const handleDisconnect = () => {
+    if (session?.mode === 'simulation') {
+      console.log('[App] Ending simulation session manually');
+      if (soundRef.current) {
+        soundRef.current.stopAsync();
+      }
+      setNativeCallState(null);
+      setIncomingNumber(null);
+      setIsHolding(false);
+      setSimulationRole(null);
+      endSession();
+    } else {
+      twilioService.disconnectCall();
+    }
+  };
+
+  const handleAnswer = () => {
+    if (session?.mode !== 'simulation') {
+      twilioService.acceptCall();
+    }
+  };
+
+  const triggerAiResponse = async (role: 'victim' | 'attacker', currentTranscript: any[]) => {
+    setIsAiTyping(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('simulate-call', {
+        body: { role, transcript: currentTranscript }
+      });
+      if (error) throw error;
+      if (data?.text) {
+        detectionPipeline.ingest({
+          text: data.text,
+          speaker: 'REMOTE',
+          timestamp: Date.now()
+        });
+
+        if (data.audioBase64) {
+          if (soundRef.current) {
+            await soundRef.current.unloadAsync();
+          }
+          
+          const audioUri = `data:audio/mp3;base64,${data.audioBase64}`;
+          const { sound } = await Audio.Sound.createAsync({ uri: audioUri });
+          soundRef.current = sound;
+          await sound.playAsync();
+        }
+      }
+    } catch (e) {
+      console.error('[App] AI Simulation Error:', e);
+    } finally {
+      setIsAiTyping(false);
+    }
+  };
+
+  const handleSimulateCall = async (role: 'victim' | 'attacker') => {
+    console.log('[App] Starting Simulated Call as', role);
+    setSimulationRole(role);
     setNativeCallState(4); // ACTIVE
-    setIncomingNumber('+1 (555) 019-8472');
+    setIncomingNumber(role === 'victim' ? 'Scammer (Simulated)' : 'Victim (Simulated)');
     resetRiskStore();
     detectionPipeline.reset();
     startSession('simulation');
 
-    // Simulate caller speaking
-    const script = [
-      { text: "Hello? Is this Rudra?", delay: 1000 },
-      { text: "This is officer Sharma from the Reserve Bank of India.", delay: 3000 },
-      { text: "Your account has been flagged for illegal transactions.", delay: 6000 },
-      { text: "We will have to issue an arrest warrant if you don't comply.", delay: 9000 },
-      { text: "I need you to confirm your OTP immediately so we can secure the account.", delay: 12000 },
-    ];
+    if (role === 'victim') {
+      // Attacker AI starts the conversation
+      triggerAiResponse(role, []);
+    }
+  };
 
-    script.forEach(({ text, delay }) => {
-      setTimeout(() => {
-        detectionPipeline.ingest({
-          text,
-          speaker: 'REMOTE',
-          timestamp: Date.now()
-        });
-      }, delay);
+  const handleSendText = () => {
+    if (!inputText.trim()) return;
+    const text = inputText.trim();
+    setInputText('');
+    
+    if (soundRef.current) {
+      soundRef.current.stopAsync();
+    }
+
+    detectionPipeline.ingest({
+      text,
+      speaker: 'LOCAL',
+      timestamp: Date.now()
     });
+
+    const state = useSessionStore.getState();
+    const currentTranscript = state.activeSession?.transcript || [];
+    
+    // Manually append the new text so the AI sees it immediately
+    const updatedTranscript = [...currentTranscript, { text, speaker: 'LOCAL', timestamp: Date.now() }];
+    
+    triggerAiResponse(simulationRole!, updatedTranscript);
   };
 
   const radarStyle = useAnimatedStyle(() => ({
@@ -159,12 +231,23 @@ export default function App() {
           <Text style={styles.idleTitle}>VishDefender Active</Text>
           <Text style={styles.idleSubtitle}>Monitoring for incoming threats...</Text>
           
-          <TouchableOpacity 
-            style={{ marginTop: 24, padding: 12, backgroundColor: '#3b82f6', borderRadius: 8 }}
-            onPress={handleSimulateCall}
-          >
-            <Text style={{ color: 'white', fontWeight: 'bold' }}>Simulate Scam Call</Text>
-          </TouchableOpacity>
+          <View style={styles.roleSelectionContainer}>
+            <TouchableOpacity 
+              style={[styles.simButton, { backgroundColor: '#3b82f6' }]}
+              onPress={() => handleSimulateCall('victim')}
+            >
+              <Text style={styles.simButtonText}>Play as Victim</Text>
+              <Text style={styles.simButtonSub}>AI will act as Scammer</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={[styles.simButton, { backgroundColor: '#8b5cf6' }]}
+              onPress={() => handleSimulateCall('attacker')}
+            >
+              <Text style={styles.simButtonText}>Play as Attacker</Text>
+              <Text style={styles.simButtonSub}>AI will act as Victim</Text>
+            </TouchableOpacity>
+          </View>
 
           <GlassCard style={styles.settingsCard} intensity={20}>
             <Text style={styles.settingsText} onPress={() => router.push('/setup')}>
@@ -187,7 +270,41 @@ export default function App() {
             <TranscriptView />
           </View>
 
-          <CallControls isHolding={isHolding} onHoldToggle={handleHoldToggle} callState={nativeCallState} />
+          {session?.mode === 'simulation' && (
+            <KeyboardAvoidingView 
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              style={styles.chatInputContainer}
+            >
+              <TextInput
+                style={styles.chatInput}
+                placeholder="Type your response..."
+                placeholderTextColor="#9ca3af"
+                value={inputText}
+                onChangeText={setInputText}
+                onSubmitEditing={handleSendText}
+                returnKeyType="send"
+              />
+              <TouchableOpacity 
+                style={[styles.sendButton, !inputText.trim() && { opacity: 0.5 }]} 
+                onPress={handleSendText}
+                disabled={!inputText.trim()}
+              >
+                {isAiTyping ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.sendButtonText}>Send</Text>
+                )}
+              </TouchableOpacity>
+            </KeyboardAvoidingView>
+          )}
+
+          <CallControls 
+            isHolding={isHolding} 
+            onHoldToggle={handleHoldToggle} 
+            onDisconnect={handleDisconnect}
+            onAnswer={handleAnswer}
+            callState={nativeCallState} 
+          />
         </View>
       ) : (
         <View style={styles.summaryContainer}>
@@ -295,5 +412,60 @@ const styles = StyleSheet.create({
   summaryContainer: {
     flex: 1,
     padding: 16,
+  },
+  roleSelectionContainer: {
+    marginTop: 32,
+    flexDirection: 'row',
+    gap: 16,
+    width: '100%',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  simButton: {
+    flex: 1,
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  simButtonText: {
+    color: 'white',
+    fontWeight: 'bold',
+    fontSize: 16,
+    marginBottom: 4,
+  },
+  simButtonSub: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 12,
+  },
+  chatInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+  },
+  chatInput: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    color: '#fff',
+    fontSize: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  sendButton: {
+    backgroundColor: '#3b82f6',
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 80,
+  },
+  sendButtonText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 16,
   }
 });

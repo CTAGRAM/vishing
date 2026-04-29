@@ -8,7 +8,7 @@ export class LexicalEngine {
   public analyzeText(text: string, currentCamState: CAMState, sessionStartTime: number): DetectedSignal[] {
     const signals: DetectedSignal[] = [];
     const lowerText = text.toLowerCase();
-    const timestamp = Date.now() - sessionStartTime;
+    const timestamp = Date.now();
 
     // 1. Regex Pattern Matching
     if (PATTERNS.OTP.test(lowerText)) {

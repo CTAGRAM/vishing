@@ -69,9 +69,8 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "56ca67d1-33d1-4237-8f2f-0510534fed11"
+        "projectId": "13d33eb2-773a-4c0a-bec7-1d433067c2fc"
       }
-    },
-    "owner": "octagod"
+    }
   }
 }

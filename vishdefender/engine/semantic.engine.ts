@@ -75,7 +75,7 @@ export class SemanticEngine {
       };
 
       const signals: DetectedSignal[] = [];
-      const timestamp = Date.now() - sessionStartedAt;
+      const timestamp = Date.now();
 
       // Extract high-probability intents
       for (const [category, probability] of Object.entries(intentScores)) {
